@@ -72,7 +72,7 @@ class ApiClient {
     return this.refreshPromise;
   }
 
-  async request<T>(endpoint: string, options: RequestInit = {}, retryAuth = true, timeoutMs = API_TIMEOUT_MS): Promise<T> {
+  private async requestResponse(endpoint: string, options: RequestInit = {}, retryAuth = true, timeoutMs = API_TIMEOUT_MS): Promise<Response> {
     const token = await this.getToken();
     
     const headers: HeadersInit = {
@@ -107,7 +107,7 @@ class ApiClient {
     }
 
     if (response.status === 401 && retryAuth && !endpoint.startsWith('/auth/')) {
-      if (await this.refreshSession()) return this.request<T>(endpoint, options, false, timeoutMs);
+      if (await this.refreshSession()) return this.requestResponse(endpoint, options, false, timeoutMs);
     }
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Request failed' })) as {
@@ -122,8 +122,18 @@ class ApiClient {
       throw new ApiError(detail, response.status);
     }
 
+    return response;
+  }
+
+  async request<T>(endpoint: string, options: RequestInit = {}, retryAuth = true, timeoutMs = API_TIMEOUT_MS): Promise<T> {
+    const response = await this.requestResponse(endpoint, options, retryAuth, timeoutMs);
     if (response.status === 204) return undefined as T;
     return response.json();
+  }
+
+  async getText(endpoint: string): Promise<string> {
+    const response = await this.requestResponse(endpoint, { method: 'GET' });
+    return response.text();
   }
 
   async get<T>(endpoint: string): Promise<T> {

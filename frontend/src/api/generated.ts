@@ -10118,7 +10118,9 @@ export interface operations {
     };
     export_gpx_api_v1_routes__route_id__export_gpx_get: {
         parameters: {
-            query?: never;
+            query?: {
+                redact_endpoints?: boolean;
+            };
             header?: never;
             path: {
                 route_id: string;
@@ -10133,7 +10135,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/gpx+xml": string;
                 };
             };
             /** @description Validation Error */
