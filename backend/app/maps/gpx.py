@@ -57,8 +57,11 @@ def render_gpx(name: str, points: list[Coordinate]) -> bytes:
     track_points = []
     for point in points:
         elevation = f"<ele>{point.elevation_m:.2f}</ele>" if point.elevation_m is not None else ""
+        longitude = round(point.longitude, 7)
+        if longitude == 180:
+            longitude = -180
         track_points.append(
-            f'<trkpt lat="{point.latitude:.7f}" lon="{point.longitude:.7f}">{elevation}</trkpt>'
+            f'<trkpt lat="{point.latitude:.7f}" lon="{longitude:.7f}">{elevation}</trkpt>'
         )
     document = (
         '<?xml version="1.0" encoding="UTF-8"?>'

@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassCard } from '../../src/components/GlassCard';
 import { ApiError, api } from '../../src/utils/api';
 import { setLiveLocationSession } from '../../src/services/runRecorder';
+import { shareRouteGpx } from '../../src/services/shareRouteGpx';
 import { borderRadius, colors, spacing, typography } from '../../src/utils/theme';
 
 type RouteSummary = { id: string; name: string; distance_km: number; surface: string };
@@ -38,6 +39,7 @@ export default function RunExploreScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
+  const [routeShareError, setRouteShareError] = useState<{ id: string; message: string } | null>(null);
   const [segments, setSegments] = useState<SegmentSummary[]>([]);
   const [goals, setGoals] = useState<GoalSummary[]>([]);
   const [challenges, setChallenges] = useState<ChallengeSummary[]>([]);
@@ -150,6 +152,18 @@ export default function RunExploreScreen() {
     }
   };
 
+  const shareRoute = async (id: string) => {
+    setBusy(`share:${id}`);
+    setRouteShareError(null);
+    try {
+      await shareRouteGpx(id);
+    } catch (error) {
+      setRouteShareError({ id, message: error instanceof Error ? error.message : 'The route could not be shared.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const joinRace = async (id: string) => {
     setBusy(id);
     try {
@@ -244,7 +258,26 @@ export default function RunExploreScreen() {
         {routes.length === 0
           ? <EmptyCard text="Generate a private loop from your current location." />
           : routes.slice(0, 5).map((route) => (
-            <MetricCard key={route.id} icon="map-outline" title={route.name} meta={`${route.distance_km.toFixed(2)} km · ${route.surface}`} />
+            <GlassCard key={route.id} style={styles.card}>
+              <View style={styles.rowBetween}>
+                <View style={styles.routeContent}>
+                  <MetricCardContent icon="map-outline" title={route.name} meta={`${route.distance_km.toFixed(2)} km · ${route.surface}`} />
+                </View>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityHint="Hides locations within 500 metres of the start and finish."
+                  style={styles.actionButton}
+                  onPress={() => shareRoute(route.id)}
+                  disabled={busy !== null}
+                >
+                  {busy === `share:${route.id}` && <ActivityIndicator size="small" color={colors.textPrimary} />}
+                  <Text style={styles.actionText}>Share GPX</Text>
+                </TouchableOpacity>
+              </View>
+              {routeShareError?.id === route.id && (
+                <Text accessibilityLiveRegion="polite" style={styles.meta}>{routeShareError.message}</Text>
+              )}
+            </GlassCard>
           ))}
 
         <Text style={styles.sectionTitle}>Challenges</Text>
@@ -377,6 +410,7 @@ const styles = StyleSheet.create({
   emptyCard: { padding: spacing.xl, backgroundColor: colors.surfaceSecondary },
   emptyText: { ...typography.caption, color: colors.textSecondary, textAlign: 'center' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  routeContent: { flex: 1 },
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   iconBox: { width: 42, height: 42, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentBlueLight },
   cardTitle: { ...typography.bodySemibold, color: colors.textPrimary },

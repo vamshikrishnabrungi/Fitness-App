@@ -8,6 +8,7 @@ from uuid import UUID
 import httpx
 import anyio
 from fastapi import APIRouter, Depends, File, Header, Response, UploadFile
+from gpx_privacy import GPXError, redact_gpx
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -250,9 +251,14 @@ async def import_gpx(
     return {"id": row.id, "name": row.name, "distance_m": float(row.distance_m), "version": row.version}
 
 
-@router.get("/routes/{route_id}/export.gpx")
+@router.get(
+    "/routes/{route_id}/export.gpx",
+    response_class=Response,
+    responses={200: {"content": {"application/gpx+xml": {"schema": {"type": "string", "format": "binary"}}}}},
+)
 async def export_gpx(
     route_id: UUID,
+    redact_endpoints: bool = False,
     user_id: UUID = Depends(current_user_id),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
@@ -262,11 +268,22 @@ async def export_gpx(
     ).first()
     if result is None or (result[0].owner_athlete_id != athlete and result[0].visibility != "public"):
         raise ProblemError(404, "route_not_found", "Route not found", "The route is unavailable.")
-    content = render_gpx(result[0].name, _points(result[1]))
+    route, geometry = result
+    content = render_gpx("" if redact_endpoints else route.name, _points(geometry))
+    filename = f"runlete-route-{route.id}.gpx"
+    if redact_endpoints:
+        try:
+            content = await anyio.to_thread.run_sync(redact_gpx, content)
+        except GPXError as exc:
+            raise ProblemError(
+                422, "route_redaction_failed", "Route cannot be shared",
+                "There is no shareable track after protecting locations within 500 metres of the start and finish.",
+            ) from exc
+        filename = f"runlete-route-{route.id}-shared.gpx"
     return Response(
         content=content,
         media_type="application/gpx+xml",
-        headers={"Content-Disposition": f'attachment; filename="runlete-route-{result[0].id}.gpx"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "private, no-store"},
     )
 
 
